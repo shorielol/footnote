@@ -38,11 +38,12 @@ def peer_rows(items: Sequence[Scored], year: str, check: str) -> Rows:
 def _bars(axes: Axes, rows: Rows, focus: str, label: str) -> None:
     names, values = [r[0] for r in rows], [r[1] for r in rows]
     axes.barh(names, values, height=BAR, color=[FOCUS if n == focus else CONTEXT for n in names])
-    for place, value in enumerate(values):
+    for place, (name, value) in enumerate(rows):
         axes.annotate(label.format(value), (value, place), xytext=(5 if value >= 0 else -5, 0),
                       textcoords="offset points", va="center", color=INK, fontsize=10,
                       ha="left" if value >= 0 else "right",
-                      fontweight="bold" if names[place] == focus else "normal")
+                      fontweight="bold" if name == focus else "normal",
+                      bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5})
     axes.yaxis.set_inverted(True)
     axes.axvline(0, color=MUTED, linewidth=0.8)
     axes.spines[:].set_visible(False)
@@ -65,19 +66,21 @@ def draw_cash(items: Sequence[Scored], path: Path) -> Plot:
         axes.set_title(f"{item.current.label}, {item.gaap}", loc="left", fontsize=10, color=MUTED)
         axes.margins(x=0.2)
     return _finish(plot, f"{items[0].company}: the popular check stops at the grey bars",
-                   "Rs crore, consolidated, as first filed each year. Source: company filings, BSE.",
-                   path)
+                   "Rs crore, consolidated, as first filed. Source: company filings on BSE.", path)
 
 
 def draw_peers(items: Sequence[Scored], year: str, path: Path) -> Plot:
     plot = Plot(figsize=(9, 3.6), layout="constrained")
     panels = plot.subplots(1, len(PEER_CHECKS), sharex=True, sharey=True)
+    order = [name for name, _ in peer_rows(items, year, PEER_CHECKS[-1])]
     for axes, check in zip(panels, PEER_CHECKS, strict=True):
-        _bars(axes, peer_rows(items, year, check), items[0].company, "{:.1%}")
-        axes.axvline(ACCRUAL_RED, color=INK, linewidth=1)
-        axes.annotate("red line 25%", (ACCRUAL_RED, 1), xycoords=("data", "axes fraction"),
-                      xytext=(4, -2), textcoords="offset points", va="top", fontsize=8, color=MUTED)
-        axes.set_title(CHECK_NAMES[check], loc="left", fontsize=10, color=MUTED)
-        axes.margins(x=0.2)
+        values = dict(peer_rows(items, year, check))
+        _bars(axes, [(name, values[name]) for name in order], items[0].company, "{:.1%}")
+        axes.axvline(ACCRUAL_RED, color=INK, linewidth=1, zorder=0)
+        axes.annotate("25% rule of thumb", (ACCRUAL_RED, 1), xycoords=("data", "axes fraction"),
+                      xytext=(0, 2), textcoords="offset points", ha="center", fontsize=8,
+                      color=MUTED)
+        axes.set_title(CHECK_NAMES[check], loc="left", fontsize=10, color=MUTED, pad=16)
+        axes.margins(x=0.25)
     return _finish(plot, f"{year}: ordinary on one ratio, far out on the other",
                    "Share of average total assets. Source: company filings on BSE.", path)

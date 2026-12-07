@@ -1,0 +1,14 @@
+@page { size: A4; margin: 14mm 20mm; }
+body { font: 10pt/1.4 Charter, Georgia, serif; color: #191919; max-width: none; margin: 0; padding: 0; }
+h1.title { font-size: 21pt; line-height: 1.15; text-align: left; margin: 0 0 10pt; }
+header { text-align: left; margin: 0; }
+h2 { font-size: 12.5pt; margin: 13pt 0 4pt; break-after: avoid; }
+p { margin: 0 0 7pt; orphans: 3; widows: 3; }
+img { display: block; width: 84%; margin: 2pt auto; break-inside: avoid; }
+a { color: #1c5fb0; text-decoration: none; }
+.footnotes { font-size: 8pt; line-height: 1.35; color: #555; margin-top: 10pt; }
+.footnotes hr { border: 0; border-top: 0.6pt solid #bbb; }
+.footnotes ol { padding-left: 14pt; margin: 4pt 0 0; }
+.footnotes p { margin: 0 0 2pt; }
+.footnote-back { display: none; }
+sup { line-height: 0; }

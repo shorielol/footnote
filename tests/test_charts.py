@@ -38,7 +38,7 @@ def test_every_label_sits_on_the_bar_it_describes(tmp_path):
              scored("Big spend", cfo=90.0, cfi=-500.0)]
     for axes in draw_peers(items, "FY23", tmp_path / "p.png").axes:
         labels = {round(t.xy[1]): t.get_text() for t in axes.texts if t.get_text().endswith("%")
-                  and "line" not in t.get_text()}
+                  }
         bars = {round(b.get_y() + b.get_height() / 2): f"{b.get_width():.1%}" for b in axes.patches}
         assert labels == bars
 
