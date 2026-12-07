@@ -45,20 +45,17 @@ def _risk_pdf(path, text):
     return str(path)
 
 
-def test_mdna_prints_quotes_pages_and_silences(tmp_path, monkeypatch, capsys):
+def test_mdna_prints_headings_pages_and_silences(tmp_path, monkeypatch, capsys):
     import json
     before = _risk_pdf(tmp_path / "a.pdf", "Cyber risk attacks may stop our main systems")
     after = _risk_pdf(tmp_path / "b.pdf", "Operational risk people may leave the company")
-    items = [{"kind": "dropped", "risk": "Cyber risk", "quote_after": "",
-              "quote_before": "attacks may stop our main systems"},
-             {"kind": "added", "risk": "Invented risk", "quote_before": "",
-              "quote_after": "this sentence is not in the filing"}]
+    replies = iter([["Cyber risk", "Invented risk"], ["Operational risk"]])
     monkeypatch.setattr("footnote.cli.ask_ollama",
-                        lambda model: lambda prompt, schema: json.dumps({"items": items}))
+                        lambda model: lambda prompt, schema: json.dumps({"headings": next(replies)}))
     assert main(["mdna", before, "1", after, "1"]) == 0
     out = capsys.readouterr().out
-    assert "DROPPED" in out and "p.1" in out and "attacks may stop" in out
-    assert "1 discarded" in out and "this sentence is not" not in out
+    assert "RISK DROPPED" in out and "RISK ADDED" in out and "p.1" in out
+    assert "1 discarded" in out
     assert "liquidity" in out
 
 

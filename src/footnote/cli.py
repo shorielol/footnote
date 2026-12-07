@@ -1,4 +1,4 @@
-"""Command line: footnote scan | fetch | compare."""
+"""Command line: footnote scan | fetch | compare | mdna."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from pypdfium2 import PdfiumError
 from .case import Entry, fetch, load_case
 from .filing import Filing, read_filing
 from .flags import Flag, evaluate
+from .mdna import DEFAULT_MODEL, ask_ollama, read_passage, silent_on
+from .mdna import compare as compare_risks
 from .models import FootnoteError
 from .workbook import CHECK_NAMES, Scored, write_workbook
 
@@ -74,6 +76,32 @@ def fetch_all(args: argparse.Namespace) -> None:
         print(f"saved {entry.path.name}")
 
 
+def _page_list(text: str) -> list[int]:
+    try:
+        return [int(n) for n in text.split(",")]
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("pages look like 29 or 29,30") from error
+
+
+def mdna(args: argparse.Namespace) -> None:
+    before = read_passage(args.before, args.before_pages)
+    after = read_passage(args.after, args.after_pages)
+    result = compare_risks(before, after, ask_ollama(args.model))
+    print(f"Risk disclosure, {args.before.name} to {args.after.name}. Chosen by {args.model}; "
+          "every quote is in the filing.")
+    for c in result.kept:
+        print(f"\n  {c.kind.upper():9}{c.risk}")
+        for name, page, quote in (("before", c.page_before, c.quote_before),
+                                  ("after", c.page_after, c.quote_after)):
+            if page is not None:
+                print(f"  {'':9}{name} p.{page}: \"{quote}\"")
+    print(f"\n  {len(result.kept)} kept, {len(result.rejected)} discarded")
+    for c, reason in result.rejected:
+        print(f"  {'':9}{c.kind}: {reason}")
+    for name, passage in ((args.before.name, before), (args.after.name, after)):
+        print(f"  Not mentioned on these pages of {name}: {', '.join(silent_on(passage)) or 'none'}")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="footnote", description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -91,6 +119,12 @@ def _parser() -> argparse.ArgumentParser:
     get = commands.add_parser("fetch", help="download the filings a case file lists")
     get.add_argument("case", type=Path)
     get.set_defaults(run=fetch_all)
+    risks = commands.add_parser("mdna", help="compare two years of risk disclosure")
+    for name in ("before", "after"):
+        risks.add_argument(name, type=Path)
+        risks.add_argument(f"{name}_pages", type=_page_list, metavar="PAGES")
+    risks.add_argument("--model", default=DEFAULT_MODEL, help="a model installed in Ollama")
+    risks.set_defaults(run=mdna)
     return parser
 
 

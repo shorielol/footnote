@@ -15,60 +15,80 @@ AFTER = Passage({30: "Commodity risk Gensol maintains a diversified supplier bas
                      "inventories. Climate risk Heavy rain can delay projects for many weeks."})
 
 
-def answering(*items):
-    return lambda prompt, schema: json.dumps({"items": list(items)})
+def model(before, after, measures=None):
+    """Stands in for Ollama: lists headings first, then answers once per shared risk."""
+    lists = iter([before, after])
+
+    def ask(prompt, schema):
+        if "headings" in schema["properties"]:
+            return json.dumps({"headings": next(lists)})
+        risk = next(r for r in (measures or {"": ("", "")}) if r in prompt)
+        only_before, only_after = measures[risk]
+        return json.dumps({"only_before": only_before, "only_after": only_after})
+    return ask
 
 
-def item(kind, risk, before="", after=""):
-    return {"kind": kind, "risk": risk, "quote_before": before, "quote_after": after}
+NOTHING = {"Commodity Risk": ("", "")}
 
 
-DROPPED = item("dropped", "Cyber Fraud Risk",
-               before="cyber risk has emerged as one of the big threats")
-CHANGED = item("changed", "Commodity Risk",
-               before="hedging on the commodity through options contract",
-               after="diversified supplier base and strategic inventories")
+def found(result):
+    return [(c.kind, c.risk, c.page) for c in result.kept]
 
 
-def test_true_quotes_survive_line_breaks_and_soft_hyphens():
-    result = compare(BEFORE, AFTER, answering(DROPPED, CHANGED))
-    assert [c.kind for c in result.kept] == ["dropped", "changed"]
-    assert (result.kept[1].page_before, result.kept[1].page_after) == (29, 30)
-    assert not result.rejected
+def test_code_not_the_model_decides_what_was_added_or_dropped():
+    ask = model(["Commodity Risk", "Cyber Fraud Risk"], ["Commodity risk", "Climate risk"], NOTHING)
+    assert found(compare(BEFORE, AFTER, ask)) == [("risk dropped", "Cyber Fraud Risk", 29),
+                                                  ("risk added", "Climate risk", 30)]
 
 
-@pytest.mark.parametrize("bad, why", [
-    (item("dropped", "Cyber Fraud Risk", before="cyber risk is a very large threat to us"),
-     "quote is not in the earlier filing"),
-    (item("added", "Climate risk", after="Heavy rain may delay projects for weeks"),
-     "quote is not in the later filing"),
-    (item("dropped", "Liquidity risk", before="cyber risk has emerged as one of the big threats"),
-     "no such heading in the earlier filing"),
-    (item("dropped", "Commodity Risk", before="hedging on the commodity through options contract"),
-     "heading is still in the later filing"),
-    (item("added", "Commodity risk", after="diversified supplier base and strategic inventories"),
-     "heading was already in the earlier filing"),
-    (item("dropped", "Cyber Fraud Risk", before="cyber risk"), "quote is too short to mean much"),
-])
-def test_unsupported_items_are_rejected_with_a_reason(bad, why):
-    result = compare(BEFORE, AFTER, answering(bad))
+def test_heading_the_model_overlooked_is_not_reported_as_dropped():
+    ask = model(["Commodity Risk", "Cyber Fraud Risk"], ["Climate risk"])
+    result = compare(BEFORE, AFTER, ask)
+    assert ("risk dropped", "Commodity Risk", 29) not in found(result)
+
+
+def test_invented_heading_is_rejected():
+    ask = model(["Commodity Risk", "Liquidity risk"], ["Commodity risk"], NOTHING)
+    result = compare(BEFORE, AFTER, ask)
     assert not result.kept
-    assert result.rejected[0][1] == why
+    assert result.rejected == (("Liquidity risk", "heading is not in the filing"),)
 
 
-def test_changed_item_whose_wording_is_the_same_in_both_years_is_rejected():
-    same = Passage({1: "Operational risk inadequate control of people and systems"})
-    claim = item("changed", "Operational risk", "inadequate control of people and systems",
-                 "inadequate control of people and systems")
-    assert compare(same, same, answering(claim)).rejected[0][1] == "both quotes are the same"
+def test_measures_survive_line_breaks_and_soft_hyphens():
+    ask = model(["Commodity Risk"], ["Commodity risk"], {"Commodity Risk": (
+        "hedging on the commodity through options contract",
+        "diversified supplier base and strategic inventories")})
+    assert found(compare(BEFORE, AFTER, ask)) == [("measure dropped", "Commodity Risk", 29),
+                                                  ("measure added", "Commodity Risk", 30)]
 
 
-@pytest.mark.parametrize("reply", ["not json", "[]", '{"items": [{"kind": "added"}]}',
-                                   '{"items": [{"kind": "worse", "risk": "a", "quote_before": "",'
-                                   ' "quote_after": ""}]}'])
+@pytest.mark.parametrize("quote, why", [
+    ("hedging through swaps and other contracts", "quote is not in the filing"),
+    ("options contract", "quote is too short to mean much"),
+])
+def test_unsupported_measures_are_rejected(quote, why):
+    ask = model(["Commodity Risk"], ["Commodity risk"], {"Commodity Risk": (quote, "")})
+    result = compare(BEFORE, AFTER, ask)
+    assert not result.kept and result.rejected[0][1] == why
+
+
+def test_rewording_is_not_a_change():
+    old = Passage({1: "Operational risk inadequate control on processes, people and systems"})
+    new = Passage({2: "Operational risk inadequate control over people, processes and systems"})
+    ask = model(["Operational risk"], ["Operational risk"], {"Operational risk": (
+        "inadequate control on processes, people and systems", "")})
+    assert compare(old, new, ask).rejected[0][1] == "the other year uses nearly the same words"
+
+
+@pytest.mark.parametrize("reply", ["not json", "[]", '{"items": []}', '{"headings": "Cyber"}'])
 def test_malformed_reply_is_an_error_not_an_empty_result(reply):
     with pytest.raises(FootnoteError, match="model"):
         compare(BEFORE, AFTER, lambda prompt, schema: reply)
+
+
+def test_no_headings_at_all_is_an_error():
+    with pytest.raises(FootnoteError, match="no risk headings"):
+        compare(BEFORE, AFTER, model([], ["Climate risk"]))
 
 
 def test_silent_on_reports_terms_neither_passage_uses():
