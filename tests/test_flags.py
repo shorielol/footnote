@@ -44,7 +44,7 @@ def test_weak_conversion_needs_two_years_for_amber():
 def test_loss_making_year_is_not_called_divergence():
     loss = make_year("A", {**FY23_AS_FILED, "net_income": -5.0, "cfo": -50.0})
     f = divergence(loss, None)
-    assert f.level is Level.CLEAR
+    assert f.level is Level.WITHHELD
     assert "loss" in f.reason
 
 
