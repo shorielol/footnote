@@ -60,3 +60,17 @@ def test_spreadsheet_agrees_with_python_to_four_decimals(tmp_path):
         if flag.score:
             for column in (0, 1):
                 assert sheet[names[flag.key]][column] == pytest.approx(flag.score.value, abs=1e-4)
+
+
+def test_text_from_a_pdf_never_becomes_a_formula(tmp_path):
+    from dataclasses import replace
+
+    from footnote.models import Figure, Year
+    item = scored()
+    evil = Year("FY23", {**item.current.figures,
+                         "cfo": Figure(58.89, 1, '=HYPERLINK("x")', "=1+1")})
+    write_workbook([replace(item, current=evil)], tmp_path / "w.xlsx")
+    trace = load_workbook(tmp_path / "w.xlsx")["Trace"]
+    cells = [c for row in trace.iter_rows() for c in row if str(c.value).startswith("=")]
+    assert len(cells) == 2
+    assert all(c.data_type == "s" for c in cells)
