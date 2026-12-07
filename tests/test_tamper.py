@@ -14,7 +14,8 @@ PL = [("Revenue from operations", 1000, 800), ("Other income", 10, 5), ("Total i
       ("Profit before tax", 200, 140), ("Current tax", 45, 30), ("Deferred tax", 5, 5),
       ("Total tax expense", 50, 35),
       ("Profit for the year", 150, 105)]
-BS = [("Non-current assets", None, None), ("Property, plant and equipment", 700, 500), ("Total non-current assets", 700, 500),
+BS = [("Non-current assets", None, None), ("Property, plant and equipment", 700, 500),
+      ("Total non-current assets", 700, 500),
       ("Current assets", None, None), ("Inventories", 100, 90), ("Trade receivables", 200, 150),
       ("Cash and cash equivalents", 80, 60), ("Total current assets", 380, 300),
       ("Total assets", 1080, 800), ("Equity", None, None),

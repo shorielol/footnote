@@ -4,6 +4,7 @@ __pycache__/
 .coverage
 .pytest_cache/
 .ruff_cache/
-# filings are other companies' documents: fetch them from sources.csv
+# filings are other companies' documents: fetch them from case.toml with `footnote fetch`
 cases/**/filings/
 .DS_Store
+graphify-out/
