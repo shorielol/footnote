@@ -9,8 +9,8 @@ from .models import FootnoteError
 
 ANCHORS: dict[str, tuple[str, ...]] = {
     "pl": ("revenue from operation", "employee benefit", "finance cost", "total expenses"),
-    "bs": ("trade receivable", "current liabilities", "non.?\\s?current assets", "borrowing"),
-    "cf": ("operating activities", "investing activities", "financing activities", "before tax"),
+    "bs": ("trade receivable", "non.?\\s?current assets", "inventor", "borrowing"),
+    "cf": ("operating activities", "depreciation", "before (income )?tax", "working capital"),
 }
 TITLES: dict[str, str] = {
     "pl": r"profit (and|&) loss|financial results?|\bresults?\b",
@@ -22,6 +22,8 @@ FINANCIAL_COMPANY = re.compile(r"interest earned|loans and advances to customers
 NOT_PRIMARY = re.compile(r"notes? (to|forming)|first.time adoption|auditor.?s.? report"
                          r"|financial highlights|management discussion", re.I)
 
+ONLY_SET = "only"  # a company without subsidiaries publishes one set, labelled neither way
+
 
 def _has_anchors(kind: str, text: str) -> bool:
     flat = re.sub(r"\s+", " ", text).lower()
@@ -30,19 +32,23 @@ def _has_anchors(kind: str, text: str) -> bool:
 
 def _is_titled(kind: str, header: str, basis: str) -> bool:
     top = header.lower()
-    return bool(re.search(TITLES[kind], top)) and basis in top and not NOT_PRIMARY.search(top)
+    if basis == ONLY_SET:
+        right_basis = "consolidated" not in top and "standalone" not in top
+    else:
+        right_basis = basis in top
+    return bool(re.search(TITLES[kind], top)) and right_basis and not NOT_PRIMARY.search(top)
 
 
 def locate(pages: Sequence[str], header_of: Callable[[int], str],
            basis: str = "consolidated") -> dict[str, int]:
-    """Return 1-based page numbers of the three statements.
+    """Return the positions in `pages` of the three statements.
 
     `pages` is raw text in storage order, good enough to shortlist. `header_of` returns the
     words printed at the top of a page, which storage order does not tell us.
     """
     found = {}
     for kind in ("pl", "bs", "cf"):
-        shortlist = (i for i, text in enumerate(pages, start=1) if _has_anchors(kind, text))
+        shortlist = (i for i, text in enumerate(pages) if _has_anchors(kind, text))
         hit = next((i for i in shortlist if _is_titled(kind, header_of(i), basis)), None)
         if hit is None:
             empty = sum(len(t.strip()) < 80 for t in pages)
@@ -60,7 +66,7 @@ def refuse_financial_companies(text: str) -> None:
 
 def gaap(pages: Sequence[str], at: Sequence[int]) -> str:
     """Read the framework from the statement pages, then from the whole filing."""
-    near = " ".join(pages[p - 1] for p in at)
+    near = " ".join(pages[i] for i in at)
     if re.search(r"indian gaap|accounting standard\s*-?\s*3\b", near, re.I):
         return "Indian GAAP"
     if re.search(r"ind\s?as\b", near, re.I):

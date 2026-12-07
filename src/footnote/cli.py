@@ -79,7 +79,8 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(required=True)
     one = commands.add_parser("scan", help="score a single filing")
     one.add_argument("pdf", type=Path)
-    one.add_argument("--basis", choices=("consolidated", "standalone"), default="consolidated")
+    one.add_argument("--basis", choices=("consolidated", "standalone", "only"),
+                     default="consolidated")
     one.add_argument("--market-cap", type=float, metavar="RS_CRORE",
                      help="use the 1968 Altman model for a listed manufacturer")
     one.set_defaults(run=scan)

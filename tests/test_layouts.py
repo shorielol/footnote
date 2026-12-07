@@ -6,10 +6,9 @@ import pytest
 from test_extract import HEADER, words
 from test_mapping import END, table
 
-from footnote.extract import read_continuation, read_table
-from footnote.filing import Spread, split_label
-from footnote.mapping import Override, map_statement
-from footnote.models import FootnoteError
+from footnote.extract import Word, read_continuation, read_table
+from footnote.mapping import map_statement
+from footnote.pages import View, has_unmapped_glyphs, split_label
 
 FY24, FY23 = date(2024, 3, 31), date(2023, 3, 31)
 
@@ -18,7 +17,8 @@ def test_statement_continues_on_the_next_page_with_the_same_columns():
     first = read_table(words(*HEADER,
         (40, [("Current", 48, 80), ("liabilities", 82, 120)]),
         (50, [("Borrowings", 48, 90), ("21", 306, 312), ("10.00", 376, 393), ("8.00", 452, 467)]),
-        (60, [("Provisions", 48, 90), ("22", 306, 312), ("1.00", 376, 393), ("2.00", 452, 467)])), 5)
+        (60, [("Provisions", 48, 90), ("22", 306, 312), ("1.00", 376, 393),
+              ("2.00", 452, 467)])), 5)
     both = read_continuation(first, words(
         (20, [("Other", 48, 70), ("23", 306, 312), ("3.00", 376, 393), ("4.00", 452, 467)])), 6)
     assert [r.label for r in both.rows] == ["Borrowings", "Provisions", "Other"]
@@ -90,19 +90,40 @@ def test_profit_before_exceptional_items_is_not_profit_before_tax():
     assert pl["pbt"].value == 7
 
 
-def test_override_can_point_to_the_row_after_a_readable_one():
-    t = table(("Cost of EPC Contracts", 644.9, 252.96), ("(cid:0)e(cid:0)e", 17.27, 9.78))
-    o = Override("employee", 9, "after: Cost of EPC Contracts", "label uses an unmapped font")
-    assert map_statement("pl", t, END, (o,))["employee"].value == 17.27
-
-
-def test_row_after_the_last_row_does_not_exist():
-    with pytest.raises(FootnoteError, match="override"):
-        map_statement("pl", table(("Sales", 1, 1)), END,
-                      (Override("employee", 9, "after: Sales", "x"),))
+def test_unmapped_glyphs_are_recognised():
+    assert has_unmapped_glyphs([Word("(cid:0)e(cid:0)e", 0, 1, 1)])
+    assert not has_unmapped_glyphs([Word("Employee", 0, 1, 1)])
 
 
 def test_two_page_spread_is_addressed_by_side():
     assert split_label("75R") == (75, "R")
     assert split_label(75) == (75, None)
-    assert Spread(75, "L").label == "75L"
+    assert View(75, "L").label == "75L"
+    assert View(75, None).label == 75
+
+
+def test_movement_in_currency_translation_is_a_bridge():
+    cf = map_statement("cf", table(
+        ("Net cash flows generated from financing activities (C)", 1431.26, 978.14),
+        ("Net movement in currency translation (D)", 0.12, 0.27),
+        ("Net (decrease) / increase in cash and cash equivalents (A+B+C+D)", -409.61, 237.69),
+        ("Foreign currency balances", 9, 9)), END)
+    assert cf["fx_on_cash"].value == 0.12
+
+
+def test_closing_cash_named_by_date():
+    cf = map_statement("cf", table(("Cash and Cash Equivalents at the Beginning", 164.45, 27.38),
+                                   ("Cash and Cash Equivalents at 31st March 2023", 43.19, 164.45)),
+                       END)
+    assert (cf["cash_open"].value, cf["cash_close"].value) == (164.45, 43.19)
+
+
+def test_numbers_set_well_to_the_right_of_their_date():
+    t = read_table(words(
+        (10, [("in", 480, 486), ("Lakhs", 488, 510)]),
+        (20, [("31st", 345, 363), ("March", 366, 392), ("2024", 394, 415),
+              ("31st", 471, 489), ("March", 492, 518), ("2023", 521, 542)]),
+        (30, [("Profit", 57, 97), ("1,473.71", 413, 447), ("438.20", 523, 550)]),
+        (40, [("Depreciation", 57, 97), ("78.12", 425, 447), ("77.38", 528, 550)])), 89, "only")
+    assert [c.end for c in t.columns] == [FY24, FY23]
+    assert t.value(t.rows[0], FY24) == pytest.approx(14.7371)

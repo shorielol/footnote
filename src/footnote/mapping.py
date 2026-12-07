@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .extract import Row, Table
-from .models import Figure, FootnoteError
+from .models import Figure, FootnoteError, PageRef
 
 ROMAN = re.compile(r"^[IVXL]+\s+(?=[A-Z])")
 SAME = 0.005
@@ -19,7 +19,7 @@ class Override:
     """Points at a printed row. It cannot supply a number."""
 
     field: str
-    page: int
+    page: PageRef
     label: str
     reason: str
 
@@ -33,22 +33,25 @@ def clean_label(label: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-_PL = r"(?:net )?\(?(?:profit|loss)\)?(?: ?/ ?\(?(?:loss|profit)\)?| ?\(loss\))?"
+_PL = r"(?:consolidated )?(?:net )?\(?(?:profit|loss)\)?(?: ?/ ?\(?(?:loss|profit)\)?| ?\(loss\))?"
 # Patterns for a field are tried in order; the first that matches any row is used.
 RULES: dict[str, dict[str, tuple[str, ...]]] = {
     "pl": {
         "revenue": (r"revenue from operations?(?! .*gross)",),
-        "materials": (r"cost of (raw )?materials?( and components?)? ?(consumed|/|used)",),
+        "materials": (r"cost of (raw )?materials?( and components?)? ?(consumed|/|used)",
+                      r"cost of construction materials?"),
         "stock_purchases": (r"purchases? of (stock|traded|goods)",),
         "inventory_change": (r"\(?(increase|decrease|changes?)\)?.*inventor",),
         "direct_costs": (r"(direct|project|construction|contract|epc|engineering)\b.*"
-                         r"(costs?|expenses?|charges)",),
+                         r"(costs?|expenses?|charges)",
+                         r"cost of (epc|contracts?|projects?|construction(?! material))"),
         "employee": (r"employees?'? benefits? expenses?",),
         "finance_costs": (r"finance costs?",),
         "depreciation": (r"depreciation",),
         "other_expenses": (r"other expenses?",),
         "total_expenses": (r"total expenses?",),
-        "pbt": (rf"{_PL} before tax",),
+        "pbt": (rf"{_PL} before (income )?tax",
+                rf"{_PL} after exception\w* items and (before )?tax"),
         "net_income": (rf"{_PL} for the (period|year) before minority",
                        rf"{_PL} (for the (period|year)|after tax)(?! from| before| attrib)",),
     },
@@ -68,15 +71,14 @@ RULES: dict[str, dict[str, tuple[str, ...]]] = {
         "cfo": (r"net cash.*operati(ng|on) activit",),
         "cfi": (r"net cash.*investing activit",),
         "cff": (r"net cash.*financing activit",),
-        "net_change": (r"net \(?(increase|decrease|change)",),
+        "net_change": (r"net \(?(increase|decrease|change).*cash",),
         "cash_open": (r"(add ?: ?)?(opening )?cash.*(beginning|opening|commencement)",
                       r"opening.*cash"),
-        "cash_close": (r"cash.*(at|as at|at the) (the )?(end|close)", r"closing.*cash"),
-        "fx_on_cash": (r"(effect|exchange difference|effects) .*(exchange|translat|conver)",),
+        "cash_close": (r"cash.* at (the )?(end|close)", r"closing.*cash",
+                       r"cash and cash equivalents?.* at \d{1,2}"),
     },
 }
 SECTION_RULES: dict[str, tuple[str, str]] = {
-    "receivables": ("current assets", r"trade receivables?"),
     "lt_borrowings": ("non-current liabilities", r"(long.?term )?borrowings?"),
 }
 SECTIONS = {
@@ -100,7 +102,7 @@ DEPOSIT = re.compile(
 
 def _figure(table: Table, row: Row, end: date) -> Figure | None:
     cell = next((c for c in row.cells if c.end == end), None)
-    return Figure(cell.value, table.page, row.label, cell.raw) if cell else None
+    return Figure(cell.value, row.page or table.page, row.label, cell.raw) if cell else None
 
 
 def _section(row: Row) -> str | None:
@@ -133,10 +135,12 @@ def _matching(table: Table, pattern: str, end: date, section: str | None = None)
 
 def _apply_overrides(table: Table, end: date, overrides: Sequence[Override]) -> dict[str, Figure]:
     chosen: dict[str, list[Figure]] = {}
+    pages = {table.page, *(r.page for r in table.rows)}
     for o in overrides:
-        if o.page != table.page:
+        if o.page not in pages:
             continue
-        hits = [f for r in table.rows if r.label == o.label and (f := _figure(table, r, end))]
+        hits = [f for r in table.rows if r.label == o.label and (f := _figure(table, r, end))
+                and f.page == o.page]
         if not hits:
             raise FootnoteError(f"override for {o.field} matches no row '{o.label}', page {o.page}")
         chosen.setdefault(o.field, []).append(_one(o.field, hits))
@@ -159,6 +163,12 @@ def _balance_sheet_extras(table: Table, end: date, known: dict[str, Figure]) -> 
     for field, (section, pattern) in SECTION_RULES.items():
         if found := _matching(table, pattern, end, section):
             extra[field] = _one(field, found)
+    owed = [f for section in ("current assets", "non-current assets")
+            if (hits := _matching(table, r"trade receivables?", end, section))
+            and (f := _one("receivables", hits)).value]
+    if owed:
+        extra["receivables"] = owed[0] if len(owed) == 1 else _sum(
+            "current + non-current trade receivables", owed)
     for field, name in SECTIONS.items():
         if total := _section_total(table, name, end):
             extra[field] = total
@@ -167,6 +177,25 @@ def _balance_sheet_extras(table: Table, end: date, known: dict[str, Figure]) -> 
         if len(parts) >= 2:
             extra["total_equity"] = _sum("share capital + reserves + minority interest", parts)
     return extra
+
+
+FINANCING_TOTAL = re.compile(RULES["cf"]["cff"][0])
+CASH_CHANGE = re.compile(RULES["cf"]["net_change"][0])
+EXCHANGE = re.compile(r"exchange|currency|translat")
+
+
+def _exchange_bridge(table: Table, end: date) -> dict[str, Figure]:
+    """Only a line between the financing total and the change in cash bridges the two."""
+    found: list[Figure] = []
+    after_financing = False
+    for row in table.rows:
+        label = clean_label(row.label)
+        if CASH_CHANGE.match(label):
+            break
+        if after_financing and EXCHANGE.search(label) and (f := _figure(table, row, end)):
+            found.append(f)
+        after_financing = after_financing or bool(FINANCING_TOTAL.match(label))
+    return {"fx_on_cash": _one("fx_on_cash", found)} if found else {}
 
 
 def _term_deposits(table: Table, end: date) -> dict[str, Figure]:
@@ -193,5 +222,5 @@ def map_statement(kind: str, table: Table, end: date,
     if kind == "bs":
         mapped = {**mapped, **_balance_sheet_extras(table, end, {**mapped, **forced})}
     if kind == "cf":
-        mapped = {**mapped, **_term_deposits(table, end)}
+        mapped = {**mapped, **_term_deposits(table, end), **_exchange_bridge(table, end)}
     return {**mapped, **forced}

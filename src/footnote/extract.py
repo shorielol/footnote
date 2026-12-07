@@ -11,12 +11,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from .models import FootnoteError
+from .models import FootnoteError, PageRef
 
 LINE_TOLERANCE = 3.0       # points between words that still share a line
 TOUCHING = 0.6             # a gap this small means one number drawn in pieces
 EDGE_TOLERANCE = 10.0      # a closing bracket pushes the right edge out a little
-HEADER_OVERHANG = 16.0     # how far a number may sit past its header
+HEADER_OVERHANG = 40.0     # how far a number may sit past its header, short of the next one
+STAGGER_LINES = 3          # column dates may be this many lines apart
 WRAP_GAP = 8.0             # a label line this close belongs to the number beside it
 
 AMOUNT = re.compile(r"(\()?(-)?(\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(\.\d+)?(\))?")
@@ -66,13 +67,25 @@ class Row:
     label: str
     cells: tuple[Cell, ...]
     headings: tuple[str, ...]
+    page: PageRef | None = None
+
+
+@dataclass(frozen=True)
+class Frame:
+    """What a continuation page needs to know about the page before it."""
+
+    first_header: float
+    notes: tuple[float, ...]
+    factor: float
 
 
 @dataclass(frozen=True)
 class Table:
-    page: int
+    page: PageRef
     columns: tuple[Column, ...]
     rows: tuple[Row, ...]
+    frame: Frame = Frame(0.0, (), 1.0)
+    headings: tuple[str, ...] = ()
 
     def value(self, row: Row, end: date) -> float | None:
         return next((c.value for c in row.cells if c.end == end), None)
@@ -195,6 +208,19 @@ def _stacked_dates(upper: Sequence[Word], lower: Sequence[Word]) -> list[tuple[d
     return out if len(out) >= 2 else []
 
 
+def _staggered_dates(lines: Sequence[Sequence[Word]], at: int) -> list[tuple[date, _Span]]:
+    """Two column heads whose dates fall on different lines, close together."""
+    found: list[tuple[date, _Span]] = []
+    for line in lines[at: at + STAGGER_LINES]:
+        for pattern in DATES:
+            for span in _find(line, pattern):
+                end = parse_header_date(span.text)
+                clear = all(span.x0 > s.x1 or span.x1 < s.x0 for _, s in found)
+                if end and clear and end not in {d for d, _ in found}:
+                    found.append((end, span))
+    return found if len(found) >= 2 else []
+
+
 def _find_header(lines: Sequence[Sequence[Word]]) -> tuple[int, list[tuple[date, _Span]]]:
     for i, line in enumerate(lines):
         if dated := _dated_spans(line):
@@ -202,6 +228,9 @@ def _find_header(lines: Sequence[Sequence[Word]]) -> tuple[int, list[tuple[date,
     for i, (upper, lower) in enumerate(zip(lines, lines[1:], strict=False)):
         if dated := _stacked_dates(upper, lower):
             return i + 1, dated
+    for i in range(len(lines)):
+        if dated := _staggered_dates(lines, i):
+            return min(i + STAGGER_LINES, len(lines)) - 1, dated
     raise FootnoteError("no dated column headers found")
 
 
@@ -224,12 +253,15 @@ PERIODS = {"part": PART_YEAR, "full": FULL_YEAR}
 def _choose_columns(header: Sequence[Sequence[Word]], dated: Sequence[tuple[date, _Span]],
                     amounts: Sequence[Word], basis: str) -> list[Column]:
     chosen = []
+    starts = sorted(span.x0 for _, span in dated)
     for end, span in dated:
         if _nearest_kind(header, span.centre, BASES) not in (None, basis):
             continue
         if _nearest_kind(header, span.centre, PERIODS) == "part":
             continue
-        edges = [a.x1 for a in amounts if span.x0 <= a.x1 <= span.x1 + HEADER_OVERHANG]
+        following = next((x for x in starts if x > span.x0), float("inf"))
+        limit = min(following, span.x1 + HEADER_OVERHANG)
+        edges = [a.x1 for a in amounts if span.x0 <= a.x1 < limit]
         if edges:
             chosen.append(Column(end, sorted(edges)[len(edges) // 2]))
     if not chosen:
@@ -239,18 +271,24 @@ def _choose_columns(header: Sequence[Sequence[Word]], dated: Sequence[tuple[date
     return chosen
 
 
-def read_table(words: Iterable[Word], page: int, basis: str = "consolidated") -> Table:
+def read_table(words: Iterable[Word], page: PageRef, basis: str = "consolidated") -> Table:
     lines = _group_lines(words)
     at, dated = _find_header(lines)
     header, body = lines[: at + 1], lines[at + 1:]
-    factor = unit_factor(" ".join(_text(line) for line in header))
     amounts = [w for line in body for w in line if parse_amount(w.text) is not None]
     columns = _choose_columns(header, dated, amounts, basis)
     first_header = min(span.x0 for _, span in dated)
-    note_centres = [s.centre for line in header for s in _find(line, NOTE_HEADING)
-                    if s.x0 < first_header]
-    return Table(page, tuple(columns),
-                 tuple(_rows(body, columns, first_header, note_centres, factor)))
+    notes = tuple(s.centre for line in header for s in _find(line, NOTE_HEADING)
+                  if s.x0 < first_header)
+    frame = Frame(first_header, notes, unit_factor(" ".join(_text(line) for line in header)))
+    rows, headings = _rows(body, columns, frame, page, ())
+    return Table(page, tuple(columns), rows, frame, headings)
+
+
+def read_continuation(table: Table, words: Iterable[Word], page: PageRef) -> Table:
+    """Add the next page of the same statement, which usually repeats no column heads."""
+    rows, headings = _rows(_group_lines(words), table.columns, table.frame, page, table.headings)
+    return Table(table.page, table.columns, table.rows + rows, table.frame, headings)
 
 
 def _is_note(word: Word, centres: Sequence[float]) -> bool:
@@ -258,11 +296,11 @@ def _is_note(word: Word, centres: Sequence[float]) -> bool:
     return bool(NOTE_REF.fullmatch(word.text)) and any(abs(middle - c) < 20 for c in centres)
 
 
-def _rows(body: Sequence[Sequence[Word]], columns: Sequence[Column], first_header: float,
-          notes: Sequence[float], factor: float) -> list[Row]:
-    parsed = [_split(line, columns, first_header, notes, factor) for line in body]
+def _rows(body: Sequence[Sequence[Word]], columns: Sequence[Column], frame: Frame, page: PageRef,
+          before: tuple[str, ...]) -> tuple[tuple[Row, ...], tuple[str, ...]]:
+    parsed = [_split(line, columns, frame) for line in body]
     rows: list[Row] = []
-    headings: list[str] = []
+    headings = list(before)
     for i, (label, cells, top) in enumerate(parsed):
         if not cells:
             if label:
@@ -272,21 +310,21 @@ def _rows(body: Sequence[Sequence[Word]], columns: Sequence[Column], first_heade
             near = [parsed[j] for j in (i - 1, i + 1) if 0 <= j < len(parsed)]
             label = " ".join(text for text, other, at in near
                              if not other and abs(at - top) <= WRAP_GAP)
-        rows.append(Row(label, cells, tuple(headings)))
-    return rows
+        rows.append(Row(label, cells, tuple(headings), page))
+    return tuple(rows), tuple(headings)
 
 
-def _split(line: Sequence[Word], columns: Sequence[Column], first_header: float,
-           notes: Sequence[float], factor: float) -> tuple[str, tuple[Cell, ...], float]:
+def _split(line: Sequence[Word], columns: Sequence[Column],
+           frame: Frame) -> tuple[str, tuple[Cell, ...], float]:
     cells: list[Cell] = []
     label: list[str] = []
     for word in line:
         value = parse_amount(word.text)
         column = next((c for c in columns if abs(c.edge - word.x1) <= EDGE_TOLERANCE), None)
         if value is not None and column:
-            cells.append(Cell(word.text, value * factor, column.end))
-        elif value is not None and word.x1 >= first_header:
+            cells.append(Cell(word.text, value * frame.factor, column.end))
+        elif value is not None and word.x1 >= frame.first_header:
             continue  # a number in a column that was not asked for
-        elif not _is_note(word, notes):
+        elif not _is_note(word, frame.notes):
             label.append(word.text)
     return " ".join(label), tuple(cells), line[0].top

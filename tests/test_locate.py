@@ -4,9 +4,9 @@ from footnote.locate import gaap, locate, refuse_financial_companies
 from footnote.models import FootnoteError
 
 PL = "Revenue from operations Employee benefits expense Finance costs Total expenses"
-BS = "Trade receivables Current liabilities Non-current assets Borrowings"
-CF = "Operating activities Investing activities Financing activities Profit before tax"
-PAGES = ["cover", BS, PL, CF, BS, PL, CF, BS]
+BS = "Trade receivables Inventories Non-current assets Borrowings"
+CF = "Operating activities Depreciation Profit before tax Working capital changes"
+PAGES = ["cover", "index", BS, PL, CF, BS, PL, CF, BS]
 HEADERS = {
     2: "Standalone Balance Sheet", 3: "Standalone Statement of Profit and Loss",
     4: "Standalone Cash Flow", 5: "Consolidated Balance Sheet",
@@ -31,4 +31,9 @@ def test_bank_is_refused():
 
 
 def test_gaap_not_stated_is_said_plainly():
-    assert gaap(["nothing here"], [1]) == "not stated"
+    assert gaap(["nothing here"], [0]) == "not stated"
+
+
+def test_company_with_one_set_of_accounts():
+    headers = {0: "Balance Sheet", 1: "Statement of Profit and Loss", 2: "Cash Flow Statement"}
+    assert locate([BS, PL, CF], headers.__getitem__, "only") == {"bs": 0, "pl": 1, "cf": 2}

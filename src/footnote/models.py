@@ -16,12 +16,15 @@ class MissingLine(FootnoteError):
         self.field = field
 
 
+PageRef = int | str  # 190, or "75R" for the right half of a two-page spread
+
+
 @dataclass(frozen=True)
 class Figure:
     """One reported amount in Rs crore. `parts` is set when it is a sum of reported rows."""
 
     value: float
-    page: int
+    page: PageRef
     label: str
     raw: str
     parts: tuple[Figure, ...] = ()
