@@ -1,0 +1,17 @@
+title = "Gensol Engineering"
+
+[[filing]]
+company = "Gensol Engineering"
+file = "filings/res23.pdf"
+url = "https://www.bseindia.com/xml-data/corpfiling/AttachHis/e7b966b5-71cf-4315-b468-e75999275b24.pdf"
+sha256 = "291a795c303af1004dfefb53a1af4055336d4344bf304e3ac7fcbfea006c6786"
+published = 2023-05-29
+note = "Audited annual results. Used for FY23 because the annual report's statement pages are scans."
+
+[[filing]]
+company = "Gensol Engineering"
+file = "filings/ar24.pdf"
+url = "https://www.bseindia.com/xml-data/corpfiling/AttachHis/cf949692-2280-4ee7-ba6f-30d1961f1ad5.pdf"
+sha256 = "8f664a89e4c6fa835caf02ee619956a1cd0b5374622777e240ede77ac88ae475"
+published = 2024-09-07
+note = "Annual report filed 7 September 2024. Accounts were signed on 28 May 2024."
