@@ -79,8 +79,8 @@ class Document:
         left, right, height = self._bounds(view)
         page = self._pdfium[view.number - 1].get_textpage()
         if view.side is None:
-            return page.get_text_range()
-        return page.get_text_bounded(left=left, right=right, bottom=0, top=height)
+            return str(page.get_text_range())
+        return str(page.get_text_bounded(left=left, right=right, bottom=0, top=height))
 
     def words(self, view: View) -> list[Word]:
         left, right, height = self._bounds(view)

@@ -148,14 +148,24 @@ def _apply_overrides(table: Table, end: date, overrides: Sequence[Override]) -> 
             for k, v in chosen.items()}
 
 
-def _section_total(table: Table, name: str, end: date) -> Figure | None:
-    printed = _matching(table, rf"total {name.replace('-', '.?')}", end)
-    if printed:
-        return _one(name, printed)
-    rows = [r for r in table.rows if _section(r) == name and r.label
+def _section_rows(table: Table, name: str, end: date, printed: re.Pattern[str]) -> Figure | None:
+    """Add up a section. Anything below its printed total, such as signatures, is not part of it."""
+    cut = next((i for i, r in enumerate(table.rows) if printed.match(clean_label(r.label))), None)
+    rows = [r for r in table.rows[:cut] if _section(r) == name and r.label
             and not SUBTOTAL.match(clean_label(r.label))]
     parts = [f for r in rows if (f := _figure(table, r, end))]
     return _sum(f"sum of {len(parts)} rows under {name}", parts) if parts else None
+
+
+def _section_figures(table: Table, field: str, name: str, end: date) -> dict[str, Figure]:
+    """The printed total and, so the two can be compared, the sum of the rows above it."""
+    pattern = rf"total {name.replace('-', '.?')}"
+    added = _section_rows(table, name, end, re.compile(pattern))
+    printed = _matching(table, pattern, end)
+    if not printed:
+        return {field: added} if added else {}
+    total = {field: _one(name, printed)}
+    return {**total, f"{field}_rows": added} if added else total
 
 
 def _balance_sheet_extras(table: Table, end: date, known: dict[str, Figure]) -> dict[str, Figure]:
@@ -170,8 +180,7 @@ def _balance_sheet_extras(table: Table, end: date, known: dict[str, Figure]) -> 
         extra["receivables"] = owed[0] if len(owed) == 1 else _sum(
             "current + non-current trade receivables", owed)
     for field, name in SECTIONS.items():
-        if total := _section_total(table, name, end):
-            extra[field] = total
+        extra = {**extra, **_section_figures(table, field, name, end)}
     if "total_equity" not in known:
         parts = [known[k] for k in ("share_capital", "reserves", "minority") if k in known]
         if len(parts) >= 2:
@@ -209,6 +218,20 @@ def _term_deposits(table: Table, end: date) -> dict[str, Figure]:
     return {"term_deposits": _sum(f"sum of {len(found)} deposit rows", found)} if found else {}
 
 
+PROFIT_ROW = re.compile(_PL)
+
+
+def _tax(table: Table, end: date, pbt: Figure) -> dict[str, Figure]:
+    """The tax lines are whatever is printed between profit before tax and the next profit row."""
+    labels = [r.label for r in table.rows]
+    following = table.rows[labels.index(pbt.label) + 1:]
+    stop = next((i for i, r in enumerate(following) if PROFIT_ROW.match(clean_label(r.label))), 0)
+    rows = [(r, f) for r in following[:stop] if (f := _figure(table, r, end))]
+    lines = [f for r, f in rows if r.label and not SUBTOTAL.match(clean_label(r.label))]
+    parts = lines or [f for _, f in rows]
+    return {"tax": _sum(f"sum of {len(parts)} tax rows", parts)} if parts else {}
+
+
 def map_statement(kind: str, table: Table, end: date,
                   overrides: Sequence[Override] = ()) -> dict[str, Figure]:
     forced = _apply_overrides(table, end, overrides)
@@ -219,6 +242,8 @@ def map_statement(kind: str, table: Table, end: date,
         found = next((hits for p in patterns if (hits := _matching(table, p, end))), None)
         if found:
             mapped[field] = _one(field, found)
+    if kind == "pl" and (pbt := {**mapped, **forced}.get("pbt")):
+        mapped = {**mapped, **_tax(table, end, pbt)}
     if kind == "bs":
         mapped = {**mapped, **_balance_sheet_extras(table, end, {**mapped, **forced})}
     if kind == "cf":

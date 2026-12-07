@@ -43,3 +43,9 @@ def test_bank_without_a_company_style_balance_sheet_is_called_a_bank():
     pages = ["Audited under the Banking Regulation Act, 1949", "Capital and Liabilities Deposits"]
     with pytest.raises(FootnoteError, match="bank or lender"):
         locate(pages, lambda _: "Consolidated Balance Sheet")
+
+
+def test_finance_company_is_called_a_lender():
+    pages = ["prepared under Division III of Schedule III to the Companies Act, 2013"]
+    with pytest.raises(FootnoteError, match="bank or lender"):
+        locate(pages, lambda _: "Balance Sheet")

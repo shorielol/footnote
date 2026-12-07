@@ -19,6 +19,8 @@ TITLES: dict[str, str] = {
 }
 FINANCIAL_COMPANY = re.compile(r"interest earned|loans and advances to customers"
                                r"|net interest income|schedule iii.{0,20}division iii", re.I)
+LENDER_LAW = re.compile(r"banking\s+regulation\s+act|division\s+iii\s+(of|to)\s+(the\s+)?schedule"
+                        r"|schedule\s+iii.{0,20}division\s+iii\b", re.I)
 NOT_PRIMARY = re.compile(r"notes? (to|forming)|first.time adoption|auditor.?s.? report"
                          r"|financial highlights|management discussion", re.I)
 
@@ -51,6 +53,7 @@ def locate(pages: Sequence[str], header_of: Callable[[int], str],
         shortlist = (i for i, text in enumerate(pages) if _has_anchors(kind, text))
         hit = next((i for i in shortlist if _is_titled(kind, header_of(i), basis)), None)
         if hit is None:
+            refuse_financial_companies(" ".join(pages), LENDER_LAW)
             empty = sum(len(t.strip()) < 80 for t in pages)
             hint = f"; {empty} pages have no text layer and may be scans" if empty else ""
             raise FootnoteError(f"no {basis} {kind} statement found{hint}")
@@ -58,8 +61,8 @@ def locate(pages: Sequence[str], header_of: Callable[[int], str],
     return found
 
 
-def refuse_financial_companies(text: str) -> None:
-    if match := FINANCIAL_COMPANY.search(text):
+def refuse_financial_companies(text: str, sign: re.Pattern[str] = FINANCIAL_COMPANY) -> None:
+    if match := sign.search(text):
         raise FootnoteError(
             f"looks like a bank or lender ('{match.group()}'); these models do not apply to it")
 

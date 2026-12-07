@@ -41,7 +41,7 @@ def scan(args: argparse.Namespace) -> None:
     filing = _open(args.pdf, basis=args.basis)
     cur, pri = filing.current, filing.prior
     print(f"{args.pdf.name}: {cur.label} against {pri.label}, {filing.basis}, {filing.gaap}")
-    print("  Rs crore. All seven identities tie for every year read.\n")
+    print("  Rs crore. Every accounting identity ties for both years.\n")
     for field in KEY_FIGURES:
         if cur.has(field):
             f = cur.figures[field]

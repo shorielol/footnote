@@ -14,12 +14,15 @@ PL = [("Revenue from operations", 1000, 800), ("Other income", 10, 5), ("Total i
       ("Profit before tax", 200, 140), ("Current tax", 45, 30), ("Deferred tax", 5, 5),
       ("Total tax expense", 50, 35),
       ("Profit for the year", 150, 105)]
-BS = [("Property, plant and equipment", 700, 500), ("Total non-current assets", 700, 500),
-      ("Inventories", 100, 90), ("Trade receivables", 200, 150),
+BS = [("Non-current assets", None, None), ("Property, plant and equipment", 700, 500), ("Total non-current assets", 700, 500),
+      ("Current assets", None, None), ("Inventories", 100, 90), ("Trade receivables", 200, 150),
       ("Cash and cash equivalents", 80, 60), ("Total current assets", 380, 300),
-      ("Total assets", 1080, 800), ("Equity share capital", 100, 100), ("Other equity", 450, 300),
-      ("Total equity", 550, 400), ("Borrowings", 300, 200),
-      ("Total non-current liabilities", 300, 200), ("Trade payables", 230, 200),
+      ("Total assets", 1080, 800), ("Equity", None, None),
+      ("Equity share capital", 100, 100), ("Other equity", 450, 300),
+      ("Total equity", 550, 400), ("Non-current liabilities", None, None),
+      ("Borrowings", 300, 200),
+      ("Total non-current liabilities", 300, 200), ("Current liabilities", None, None),
+      ("Trade payables", 230, 200),
       ("Total current liabilities", 230, 200), ("Total equity and liabilities", 1080, 800)]
 CF = [("Profit before tax", 200, 140), ("Depreciation", 60, 50),
       ("Working capital changes", -80, -70), ("Net cash flow from operating activities", 180, 120),
@@ -45,7 +48,7 @@ def write_filing(path, change=()):
         for i, (label, cur, pri) in enumerate(rows):
             cur = changes.get(label, cur)
             canvas.drawString(50, 745 - 16 * i, label)
-            for x, v in ((440, cur), (540, pri)):
+            for x, v in ((440, cur), (540, pri)) if pri is not None else ():
                 canvas.drawRightString(x, 745 - 16 * i, f"({-v:,}.00)" if v < 0 else f"{v:,}.00")
         canvas.showPage()
     canvas.save()
@@ -59,7 +62,7 @@ def test_synthetic_filing_is_read(tmp_path):
 
 
 @pytest.mark.parametrize("change", [("Total assets", 1090), ("Borrowings", 310),
-                                    ("Total current assets", 390),
+                                    ("Total current assets", 390), ("Trade receivables", 210),
                                     ("Net cash flow used in investing activities", -270),
                                     ("Total expenses", 820), ("Profit for the year", 160)])
 def test_one_changed_digit_stops_the_scoring(tmp_path, capsys, change):
@@ -68,3 +71,9 @@ def test_one_changed_digit_stops_the_scoring(tmp_path, capsys, change):
         read_filing(pdf)
     assert main(["scan", str(pdf)]) == 2
     assert "Beneish" not in capsys.readouterr().out
+
+
+def test_text_below_a_printed_total_is_not_counted_in_the_section(tmp_path, monkeypatch):
+    """Signature blocks carry years, which look like numbers in the last section."""
+    monkeypatch.setattr("test_tamper.BS", [*BS, ("Date of signing", 2024, 2024)])
+    assert read_filing(write_filing(tmp_path / "signed.pdf")).current.get("total_assets") == 1080

@@ -7,7 +7,8 @@ from footnote.reconcile import reconcile
 GOOD = dict(
     materials=40.33, stock_purchases=220.79, inventory_change=36.46, employee=14.37,
     finance_costs=15.84, depreciation=11.35, other_expenses=23.58, total_expenses=362.73,
-    pbt=34.62, cf_pbt=34.62, tax=9.83, net_income=24.79, total_assets=993.87, equity_and_liabilities=993.87,
+    pbt=34.62, cf_pbt=34.62, tax=9.83, net_income=24.79,
+    total_assets=993.87, equity_and_liabilities=993.87,
     current_assets=478.45, non_current_assets=515.42,
     total_equity=209.97, non_current_liabilities=616.55, current_liabilities=167.34,
     cfo=58.89, cfi=-614.28, cff=673.42, net_change=118.04, cash_open=7.31, cash_close=125.35,
