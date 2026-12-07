@@ -10,6 +10,7 @@ from pathlib import Path
 from pypdfium2 import PdfiumError
 
 from .case import Entry, fetch, load_case
+from .charts import draw_cash, draw_peers
 from .filing import Filing, read_filing
 from .flags import Flag, evaluate
 from .mdna import DEFAULT_MODEL, ask_ollama, read_passage, silent_on
@@ -65,6 +66,12 @@ def compare(args: argparse.Namespace) -> None:
     out = args.out or args.case.with_name("scores.xlsx")
     write_workbook(items, out)
     print(f"Workbook: {out}")
+    if args.charts:
+        args.charts.mkdir(parents=True, exist_ok=True)
+        lead = [i for i in items if i.company == items[0].company]
+        draw_cash(lead, args.charts / "cash.png")
+        draw_peers(items, items[0].current.label, args.charts / "peers.png")
+        print(f"Charts: {args.charts}")
 
 
 def fetch_all(args: argparse.Namespace) -> None:
@@ -112,6 +119,7 @@ def _parser() -> argparse.ArgumentParser:
     many = commands.add_parser("compare", help="score every filing in a case file")
     many.add_argument("case", type=Path)
     many.add_argument("--out", type=Path)
+    many.add_argument("--charts", type=Path, metavar="FOLDER", help="also draw the two charts")
     many.set_defaults(run=compare)
     get = commands.add_parser("fetch", help="download the filings a case file lists")
     get.add_argument("case", type=Path)
