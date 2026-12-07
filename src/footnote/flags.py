@@ -67,8 +67,8 @@ def divergence(cur: Year, pri: Year | None) -> Flag:
     """The popular check: is profit turning into operating cash?"""
     try:
         profit, cash = cur.get("net_income"), cur.get("cfo")
-    except MissingLine as reason:
-        return Flag("divergence", Level.WITHHELD, str(reason))
+    except MissingLine as missing:
+        return Flag("divergence", Level.WITHHELD, str(missing))
     if profit <= 0:
         return Flag("divergence", Level.WITHHELD, "loss-making year, no profit to convert")
     reason = f"profit {profit:,.2f}, operating cash {cash:,.2f}"

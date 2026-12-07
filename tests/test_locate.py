@@ -37,3 +37,9 @@ def test_gaap_not_stated_is_said_plainly():
 def test_company_with_one_set_of_accounts():
     headers = {0: "Balance Sheet", 1: "Statement of Profit and Loss", 2: "Cash Flow Statement"}
     assert locate([BS, PL, CF], headers.__getitem__, "only") == {"bs": 0, "pl": 1, "cf": 2}
+
+
+def test_bank_without_a_company_style_balance_sheet_is_called_a_bank():
+    pages = ["Audited under the Banking Regulation Act, 1949", "Capital and Liabilities Deposits"]
+    with pytest.raises(FootnoteError, match="bank or lender"):
+        locate(pages, lambda _: "Consolidated Balance Sheet")

@@ -70,7 +70,7 @@ def load_case(path: Path) -> Case:
 def _download(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        return response.read()
+        return bytes(response.read())
 
 
 def fetch(entry: Entry, download: Callable[[str], bytes] = _download) -> None:
