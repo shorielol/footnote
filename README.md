@@ -4,6 +4,8 @@ Footnote reads the annual report PDFs of listed Indian companies, recomputes thr
 
 The worked example is Gensol Engineering, with four solar companies for comparison. The write-up is [case-study.pdf](cases/gensol/writeup/case-study.pdf) and the numbers are in [scores.xlsx](cases/gensol/scores.xlsx).
 
+![FY23 accrual ratios for Gensol and four solar companies](cases/gensol/charts/peers.png)
+
 ## Run it
 
 You need [uv](https://docs.astral.sh/uv/).
@@ -44,6 +46,8 @@ Indian statements have no cost of sales or SG&A line. Cost of sales is materials
 - Profit, cash and balance sheet totals have to agree across eight identities, and the rows of each balance sheet section have to add up to its printed total. One changed digit in the test filing stops the run.
 - A row the mapper can't place is an error. An override can point to a row but can't supply a number. The Gensol case uses none.
 - No language model touches a ratio. In `mdna` the model lists the risk headings, each one is checked against the page, and ordinary code compares the two lists.
+
+What the tests cover is in [docs/tdd-evidence.md](docs/tdd-evidence.md).
 
 ## Limits
 

@@ -1,4 +1,4 @@
-"""Every expected number here was read off the rendered PDF page by hand, not by the tool."""
+"""Every expected number here was read off the rendered PDF page, separately from the parser."""
 
 from datetime import date
 from pathlib import Path

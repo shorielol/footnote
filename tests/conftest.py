@@ -2,7 +2,8 @@ import pytest
 
 from footnote.models import Figure, Year
 
-# Gensol consolidated, Rs crore, read by hand from the results filed 29 May 2023 (PDF pages 5-7).
+# Gensol consolidated, Rs crore, read from the results filed 29 May 2023 (PDF pages 5-7),
+# separately from the parser.
 FY23_AS_FILED = dict(
     revenue=392.65, materials=40.33, stock_purchases=220.79, inventory_change=36.46,
     employee=14.37, finance_costs=15.84, depreciation=11.35, other_expenses=23.58,
