@@ -70,7 +70,7 @@ def divergence(cur: Year, pri: Year | None) -> Flag:
     except MissingLine as reason:
         return Flag("divergence", Level.WITHHELD, str(reason))
     if profit <= 0:
-        return Flag("divergence", Level.CLEAR, "loss-making year, so there is no profit to convert")
+        return Flag("divergence", Level.WITHHELD, "loss-making year, no profit to convert")
     reason = f"profit {profit:,.2f}, operating cash {cash:,.2f}"
     if cash < 0:
         return Flag("divergence", Level.RED, reason)
