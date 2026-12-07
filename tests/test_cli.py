@@ -51,7 +51,7 @@ def test_mdna_prints_headings_pages_and_silences(tmp_path, monkeypatch, capsys):
     after = _risk_pdf(tmp_path / "b.pdf", "Operational risk people may leave the company")
     replies = iter([["Cyber risk", "Invented risk"], ["Operational risk"]])
     monkeypatch.setattr("footnote.cli.ask_ollama",
-                        lambda model: lambda prompt, schema: json.dumps({"headings": next(replies)}))
+                        lambda model: lambda *_: json.dumps({"headings": next(replies)}))
     assert main(["mdna", before, "1", after, "1"]) == 0
     out = capsys.readouterr().out
     assert "RISK DROPPED" in out and "RISK ADDED" in out and "p.1" in out

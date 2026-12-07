@@ -15,20 +15,10 @@ AFTER = Passage({30: "Commodity risk Gensol maintains a diversified supplier bas
                      "inventories. Climate risk Heavy rain can delay projects for many weeks."})
 
 
-def model(before, after, measures=None):
-    """Stands in for Ollama: lists headings first, then answers once per shared risk."""
+def model(before, after):
+    """Stands in for Ollama, which is asked for one list of headings per filing."""
     lists = iter([before, after])
-
-    def ask(prompt, schema):
-        if "headings" in schema["properties"]:
-            return json.dumps({"headings": next(lists)})
-        risk = next(r for r in (measures or {"": ("", "")}) if r in prompt)
-        only_before, only_after = measures[risk]
-        return json.dumps({"only_before": only_before, "only_after": only_after})
-    return ask
-
-
-NOTHING = {"Commodity Risk": ("", "")}
+    return lambda prompt, schema: json.dumps({"headings": next(lists)})
 
 
 def found(result):
@@ -36,7 +26,7 @@ def found(result):
 
 
 def test_code_not_the_model_decides_what_was_added_or_dropped():
-    ask = model(["Commodity Risk", "Cyber Fraud Risk"], ["Commodity risk", "Climate risk"], NOTHING)
+    ask = model(["Commodity Risk", "Cyber Fraud Risk"], ["Commodity risk", "Climate risk"])
     assert found(compare(BEFORE, AFTER, ask)) == [("risk dropped", "Cyber Fraud Risk", 29),
                                                   ("risk added", "Climate risk", 30)]
 
@@ -48,36 +38,16 @@ def test_heading_the_model_overlooked_is_not_reported_as_dropped():
 
 
 def test_invented_heading_is_rejected():
-    ask = model(["Commodity Risk", "Liquidity risk"], ["Commodity risk"], NOTHING)
+    ask = model(["Commodity Risk", "Liquidity risk"], ["Commodity risk"])
     result = compare(BEFORE, AFTER, ask)
     assert not result.kept
     assert result.rejected == (("Liquidity risk", "heading is not in the filing"),)
 
 
-def test_measures_survive_line_breaks_and_soft_hyphens():
-    ask = model(["Commodity Risk"], ["Commodity risk"], {"Commodity Risk": (
-        "hedging on the commodity through options contract",
-        "diversified supplier base and strategic inventories")})
-    assert found(compare(BEFORE, AFTER, ask)) == [("measure dropped", "Commodity Risk", 29),
-                                                  ("measure added", "Commodity Risk", 30)]
-
-
-@pytest.mark.parametrize("quote, why", [
-    ("hedging through swaps and other contracts", "quote is not in the filing"),
-    ("options contract", "quote is too short to mean much"),
-])
-def test_unsupported_measures_are_rejected(quote, why):
-    ask = model(["Commodity Risk"], ["Commodity risk"], {"Commodity Risk": (quote, "")})
-    result = compare(BEFORE, AFTER, ask)
-    assert not result.kept and result.rejected[0][1] == why
-
-
-def test_rewording_is_not_a_change():
-    old = Passage({1: "Operational risk inadequate control on processes, people and systems"})
-    new = Passage({2: "Operational risk inadequate control over people, processes and systems"})
-    ask = model(["Operational risk"], ["Operational risk"], {"Operational risk": (
-        "inadequate control on processes, people and systems", "")})
-    assert compare(old, new, ask).rejected[0][1] == "the other year uses nearly the same words"
+def test_headings_survive_line_breaks_and_soft_hyphens():
+    later = Passage({4: "Supplier\nconcen\ufffetration risk"})
+    ask = model(["Cyber Fraud Risk"], ["Supplier concentration risk"])
+    assert ("risk added", "Supplier concentration risk", 4) in found(compare(BEFORE, later, ask))
 
 
 @pytest.mark.parametrize("reply", ["not json", "[]", '{"items": []}', '{"headings": "Cyber"}'])

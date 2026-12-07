@@ -87,19 +87,16 @@ def mdna(args: argparse.Namespace) -> None:
     before = read_passage(args.before, args.before_pages)
     after = read_passage(args.after, args.after_pages)
     result = compare_risks(before, after, ask_ollama(args.model))
-    print(f"Risk disclosure, {args.before.name} to {args.after.name}. Chosen by {args.model}; "
-          "every quote is in the filing.")
+    print(f"Risk disclosure, {args.before.name} to {args.after.name}. Listed by {args.model}; "
+          "every heading is printed in the filing.\n")
     for c in result.kept:
-        print(f"\n  {c.kind.upper():9}{c.risk}")
-        for name, page, quote in (("before", c.page_before, c.quote_before),
-                                  ("after", c.page_after, c.quote_after)):
-            if page is not None:
-                print(f"  {'':9}{name} p.{page}: \"{quote}\"")
-    print(f"\n  {len(result.kept)} kept, {len(result.rejected)} discarded")
-    for c, reason in result.rejected:
-        print(f"  {'':9}{c.kind}: {reason}")
+        print(f"  {c.kind.upper():14}{c.risk}, p.{c.page}")
+    print(f"\n  {len(result.listed_before)} risks before, {len(result.listed_after)} after, "
+          f"{len(result.rejected)} discarded. A renamed risk shows as one dropped, one added.")
+    for claim, reason in result.rejected:
+        print(f"  {'':14}{reason}: {claim}")
     for name, passage in ((args.before.name, before), (args.after.name, after)):
-        print(f"  Not mentioned on these pages of {name}: {', '.join(silent_on(passage)) or 'none'}")
+        print(f"  {name} is silent on: {', '.join(silent_on(passage)) or 'nothing on the list'}")
 
 
 def _parser() -> argparse.ArgumentParser:
