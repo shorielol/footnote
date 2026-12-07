@@ -14,7 +14,7 @@ FY24 = dict(
     employee=40.86, finance_costs=108.15, depreciation=74.25, other_expenses=47.91, pbt=77.90,
     net_income=53.46, receivables=227.80, current_assets=1122.84, ppe=531.84, cwip=88.36,
     rou=113.70, total_assets=2327.80, reserves=287.84, total_equity=313.06, lt_borrowings=857.95,
-    current_liabilities=828.15, cfo=-98.10, cfi=-666.68, cff=858.73, term_deposits=-0.18,
+    current_liabilities=828.13, cfo=-98.10, cfi=-666.68, cff=858.73, term_deposits=-0.18,
 )
 FY23_RESTATED = dict(revenue=397.97, net_income=23.33, total_assets=1065.80, cfo=115.04,
                      cfi=-705.65, cff=708.65, term_deposits=-156.74, receivables=72.70)

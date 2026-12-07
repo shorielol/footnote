@@ -9,17 +9,19 @@ GOOD = dict(
     finance_costs=15.84, depreciation=11.35, other_expenses=23.58, total_expenses=362.73,
     pbt=34.62, cf_pbt=34.62, total_assets=993.87, equity_and_liabilities=993.87,
     current_assets=478.45, non_current_assets=515.42,
+    total_equity=209.97, non_current_liabilities=616.55, current_liabilities=167.34,
     cfo=58.89, cfi=-614.28, cff=673.42, net_change=118.04, cash_open=7.31, cash_close=125.35,
 )
 
 
 def test_consistent_year_passes_every_identity():
     checks = reconcile(make_year("FY23", GOOD))
-    assert len(checks) == 6
+    assert len(checks) == 7
     assert all(c.ok for c in checks)
 
 
-@pytest.mark.parametrize("field", ["cfo", "total_assets", "employee", "pbt", "cash_close"])
+@pytest.mark.parametrize("field", ["cfo", "total_assets", "employee", "pbt", "cash_close",
+                                   "current_liabilities", "total_equity"])
 def test_one_wrong_figure_stops_the_run(field):
     with pytest.raises(FootnoteError, match="does not reconcile"):
         reconcile(make_year("FY23", {**GOOD, field: GOOD[field] + 1}))

@@ -101,3 +101,11 @@ def test_term_deposits_are_summed_from_investing_section_only():
         ("Net cash flow (used in) investing activities (b)", -705.65, 0, inv)), END)
     assert cf["term_deposits"].value == pytest.approx(-156.74)
     assert cf["cfi"].value == pytest.approx(-705.65)
+
+
+def test_total_outstanding_dues_is_a_payable_not_a_subtotal():
+    h = ["(2) Current liabilities"]
+    bs = map_statement("bs", table(("(i) Borrowings", 538.62, 79.84, h),
+                                   ("(a) Total outstanding dues of micro", 4.09, 2.57, h),
+                                   ("Total liabilities", 542.71, 82.41, h)), END)
+    assert bs["current_liabilities"].value == pytest.approx(542.71)
